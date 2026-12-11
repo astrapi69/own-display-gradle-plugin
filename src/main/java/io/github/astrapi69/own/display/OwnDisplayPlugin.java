@@ -43,6 +43,12 @@ import org.gradle.api.tasks.testing.Test;
  * A test task that sets the system property {@code java.awt.headless} to {@code true} gets no
  * display at all, and needs neither Xvfb nor the harness's tools.
  * <p>
+ * The harness needs Linux: it measures the display and the test JVMs through {@code ss} and
+ * {@code /proc}. On Windows and macOS, whose display may be a person's screen, a test task that is
+ * not headless runs on the machine's display only when the environment variable
+ * {@code OWN_DISPLAY_USE_THE_RUNNERS_DISPLAY} is {@code 1}, which a CI workflow sets for a runner
+ * of its own; without it the task is refused, with both ways out named.
+ * <p>
  * The test tasks run one at a time: they share one display, one window manager and one clipboard.
  * <p>
  * It comes from mystic-crypt-ui, where a test run on the inherited {@code DISPLAY} clicked and
