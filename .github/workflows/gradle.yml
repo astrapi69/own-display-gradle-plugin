@@ -9,6 +9,9 @@ on:
     branches: [ master, develop ]
   pull_request:
     branches: [ master, develop ]
+  # by hand on any branch: the red run of a test written first runs on a branch of its own, which gets
+  # no pull request and is deleted after the run
+  workflow_dispatch:
 
 permissions:
   contents: read
