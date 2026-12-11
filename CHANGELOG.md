@@ -1,6 +1,27 @@
 ## Change log
 ----------------------
 
+Version 1.1
+-------------
+
+ADDED:
+- a test task that is not headless runs on Windows and macOS when the build sets
+  `OWN_DISPLAY_USE_THE_RUNNERS_DISPLAY=1`, which a CI workflow does for a runner of its own: it then takes the
+  runner's display, since the harness and its Xvfb need Linux. Without the variable the task is refused before any
+  test JVM starts, and the message names both ways out, headless or the variable. On every other system nothing
+  changes (#23)
+
+CHANGED:
+- the build runs on Gradle 9.9.4, its distribution checked by the wrapper against the published sha256; the
+  functional tests run on Gradle 8.14.4 and 9.9.4 and read a configuration cache report in the shape 9.9.4 writes as
+  well as in the older one (#27)
+- Spotless 8.12.0; it formats no file differently (#26)
+- every GitHub Action is pinned to the commit of its release, and gradle/actions is back on v5.0.2, since v6 bundles
+  a caching component under separate terms of use (#24)
+- the CI build can be started by hand on any branch (`workflow_dispatch`, #22)
+- a test of the harness took the display of the harness's first attempt and failed when the harness had started
+  again on another display; it takes the display of the last attempt (#25, #17)
+
 Version 1.0
 -------------
 
