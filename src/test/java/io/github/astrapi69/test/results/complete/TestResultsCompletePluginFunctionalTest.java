@@ -35,6 +35,8 @@ import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 import org.gradle.testkit.runner.BuildResult;
@@ -58,6 +60,15 @@ import org.junit.jupiter.params.provider.MethodSource;
  */
 class TestResultsCompletePluginFunctionalTest
 {
+
+	/**
+	 * The opening of the script element that holds a configuration cache report's data in Gradle
+	 * 9.9.4
+	 */
+	private static final String DIAGNOSTICS_ELEMENT = "<script type=\"application/json\" id=\"diagnostics\">";
+
+	/** A diagnostic's problem part, which only a diagnostic that is a problem has */
+	private static final Pattern PROBLEM = Pattern.compile("\"problem\"\\s*:");
 
 	/** The consumer's build file with JUnit Jupiter, and the placeholder for what a case adds */
 	private static final String BUILD_FILE = """
@@ -564,6 +575,37 @@ class TestResultsCompletePluginFunctionalTest
 			.flatMap(version -> cases.stream().map(each -> Arguments.of(version, each)));
 	}
 
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("reportShapes")
+	@DisplayName("a configuration cache report's data is found in either shape, and a problem in it is seen")
+	void configurationCacheReportData_isFoundInEitherShape(String shape, String report,
+		boolean found, boolean problem)
+	{
+		Optional<String> reportData = configurationCacheReportData(report);
+
+		assertEquals(found, reportData.isPresent(), report);
+		assertEquals(problem, reportData.filter(data -> PROBLEM.matcher(data).find()).isPresent(),
+			report);
+	}
+
+	static Stream<Arguments> reportShapes()
+	{
+		String script = "<script type=\"text/javascript\">var keys = {\"problem\": 1};</script>\n";
+		String problem = "{\"problem\":[{\"text\":\"invocation of 'Task.project' at execution time\"}]}";
+		return Stream.of(
+			Arguments.of("marker lines, no problem",
+				"// begin-report-data\n{\"diagnostics\":[]}\n// end-report-data\n" + script, true,
+				false),
+			Arguments.of("marker lines, a problem",
+				"// begin-report-data\n{\"diagnostics\":[" + problem + "]}\n// end-report-data\n",
+				true, true),
+			Arguments.of("script element, no problem",
+				DIAGNOSTICS_ELEMENT + "\n[]\n</script>\n" + script, true, false),
+			Arguments.of("script element, a problem",
+				DIAGNOSTICS_ELEMENT + "\n[" + problem + "]\n</script>\n", true, true),
+			Arguments.of("neither shape", script, false, false));
+	}
+
 	@ParameterizedTest(name = "Gradle {0}, {1}")
 	@MethodSource("otherFrameworks")
 	@DisplayName("a TestNG and a JUnit 4 test class are recognised as test classes")
@@ -609,9 +651,9 @@ class TestResultsCompletePluginFunctionalTest
 
 	/**
 	 * Neither run may report a configuration cache problem: not in the output, and not in a report
-	 * Gradle wrote. A report's data stands between two marker lines, and each problem in it is a
-	 * diagnostic with a {@code "problem"} part; the report's script outside the data names that key
-	 * too, so only the data is read, and a report without the markers fails rather than passes.
+	 * Gradle wrote. Each problem in a report's data is a diagnostic with a {@code "problem"} part;
+	 * the report's script outside the data names that key too, so only the data is read, and a
+	 * report whose data cannot be found fails rather than passes.
 	 */
 	private static void assertNoConfigurationCacheProblem(File project, BuildResult result)
 		throws IOException
@@ -620,13 +662,34 @@ class TestResultsCompletePluginFunctionalTest
 			result.getOutput());
 		for (File report : configurationCacheReports(project))
 		{
-			String content = Files.readString(report.toPath(), StandardCharsets.UTF_8);
-			int begin = content.indexOf("// begin-report-data");
-			int end = content.indexOf("// end-report-data");
-			assertTrue(0 <= begin && begin < end, report + " has no report data to read");
-			String reportData = content.substring(begin, end);
-			assertFalse(reportData.contains("\"problem\":"), report + ": " + reportData);
+			Optional<String> reportData = configurationCacheReportData(
+				Files.readString(report.toPath(), StandardCharsets.UTF_8));
+			assertTrue(reportData.isPresent(), report + " has no report data to read");
+			assertFalse(PROBLEM.matcher(reportData.get()).find(), report + ": " + reportData.get());
 		}
+	}
+
+	/**
+	 * The data of a configuration cache report, in either of the two shapes Gradle writes: between
+	 * the lines {@code // begin-report-data} and {@code // end-report-data}, as Gradle 8.14.4 and
+	 * 9.8.2 do, or as JSON in the script element {@code diagnostics}, as Gradle 9.9.4 does; empty
+	 * when the report has neither.
+	 */
+	static Optional<String> configurationCacheReportData(String report)
+	{
+		int begin = report.indexOf("// begin-report-data");
+		int end = report.indexOf("// end-report-data");
+		if (0 <= begin && begin < end)
+		{
+			return Optional.of(report.substring(begin, end));
+		}
+		int element = report.indexOf(DIAGNOSTICS_ELEMENT);
+		int close = element < 0 ? -1 : report.indexOf("</script>", element);
+		if (0 <= element && element < close)
+		{
+			return Optional.of(report.substring(element + DIAGNOSTICS_ELEMENT.length(), close));
+		}
+		return Optional.empty();
 	}
 
 	private static List<File> configurationCacheReports(File project) throws IOException
