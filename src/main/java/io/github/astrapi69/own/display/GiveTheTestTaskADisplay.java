@@ -28,13 +28,16 @@ import java.util.HashMap;
 import java.util.Map;
 
 import org.gradle.api.Action;
+import org.gradle.api.GradleException;
 import org.gradle.api.Task;
 import org.gradle.api.provider.Provider;
 import org.gradle.api.tasks.testing.Test;
 
 /**
  * The first action of every test task: it gives the task's JVM the build's own display, or no
- * display at all when the task runs headless.
+ * display at all when the task runs headless. On Windows and macOS, where the harness cannot run,
+ * it leaves the task the machine's display where the build names the machine a CI runner of its
+ * own, and refuses the task otherwise ({@link DisplaySource}).
  * <p>
  * A class rather than a lambda, so that the configuration cache can store it.
  */
@@ -58,6 +61,21 @@ final class GiveTheTestTaskADisplay implements Action<Task>
 			test.getLogger().lifecycle("{}: tests run headless, on no display", test.getName());
 			return;
 		}
+		String osName = System.getProperty("os.name");
+		switch (DisplaySource.of(osName, System.getenv(DisplaySource.VARIABLE)))
+		{
+			case RUNNERS_DISPLAY -> test.getLogger().lifecycle(
+				"{}: tests run on the display of this machine, {}, since {}=1 names it a CI runner of its own",
+				test.getName(), osName, DisplaySource.VARIABLE);
+			case REFUSED -> throw new GradleException(
+				DisplaySource.refusal(test.getName(), osName));
+			case OWN_XVFB -> onTheOwnDisplay(test);
+		}
+	}
+
+	/** The harness's Xvfb, started by the first test task that asks for it */
+	private void onTheOwnDisplay(Test test)
+	{
 		String display = ownDisplay.get().display();
 		test.environment("DISPLAY", display);
 		test.environment("E2E_HARNESS_DISPLAY", display);

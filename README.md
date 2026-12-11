@@ -56,6 +56,12 @@ files of Java 25 (`Unsupported class file major version 69`), so it cannot load 
   the reason.
 - **Headless needs nothing.** A test task with `systemProperty 'java.awt.headless', 'true'` gets no
   display at all, and none of the tools below. That is what lets it run on macOS and Windows.
+- **Windows and macOS only on a runner of its own.** The harness needs Linux (`ss`, `/proc`), and
+  the display these systems have may be a person's screen. A test task there that is not headless runs on the machine's
+  display only when `OWN_DISPLAY_USE_THE_RUNNERS_DISPLAY=1` is set, as a CI workflow does for a
+  runner it has to itself. Without it the task is refused, and the message names both ways out:
+  headless, or the variable. On every other system the variable changes nothing. On those runners
+  the tests are not watched as on Linux: there is no `/proc` to read and no socket to measure.
 - **One test task at a time.** They share one display, one window manager and one clipboard.
 
 The harness writes what it did to `build/own-display/harness.log`: the display, the listener on its
@@ -75,7 +81,8 @@ missing one instead of running the tests on the desktop.
 ## Watching a run on purpose
 
 `E2E_USE_CURRENT_DISPLAY=1` runs the tests on the display the build was started with, for a run
-that is meant to be watched. Nothing sets it by default.
+that is meant to be watched. Nothing sets it by default. It is read by the harness, which Windows
+and macOS never start; there see `OWN_DISPLAY_USE_THE_RUNNERS_DISPLAY` above.
 
 ## Every test class leaves a result
 
