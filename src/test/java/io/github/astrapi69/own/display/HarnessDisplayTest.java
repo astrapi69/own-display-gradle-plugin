@@ -204,10 +204,10 @@ class HarnessDisplayTest
 	}
 
 	@Test
-	@DisplayName("after a first attempt the window manager could not reach, the hold command hands out another display than the one ownDisplayOf names, today (#17)")
+	@DisplayName("after a first attempt the window manager could not reach, the hold command hands out the display of the attempt that succeeded (#17)")
 	@Timeout(90)
-	void theHoldCommandAfterARetry_handsOutAnotherDisplayThanOwnDisplayOfNames(
-		@TempDir File directory) throws Exception
+	void theHoldCommandAfterARetry_handsOutTheDisplayOfTheLastAttempt(@TempDir File directory)
+		throws Exception
 	{
 		Run run = holdUntilTheInputEnds(directory,
 			Map.of("PATH", fluxboxRefusedOnce(directory) + ":" + System.getenv("PATH")));
@@ -215,7 +215,7 @@ class HarnessDisplayTest
 		assertEquals(0, run.exit(), run.output());
 		assertEquals(2, OWN_DISPLAY.matcher(run.output()).results().count(),
 			"the first attempt failed and a second one started: " + run.output());
-		assertNotEquals(ownDisplayOf(run), run.displaySeen(), run.output());
+		assertEquals(ownDisplayOf(run), run.displaySeen(), run.output());
 		assertEverythingItStartedIsGone(run);
 	}
 
@@ -746,11 +746,16 @@ class HarnessDisplayTest
 				.redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
 	}
 
+	/**
+	 * The display of the last Xvfb the harness started: when a first attempt fails, the harness
+	 * starts again on another display, and that one is the run's (#17)
+	 */
 	private static String ownDisplayOf(Run run)
 	{
-		Matcher own = OWN_DISPLAY.matcher(run.output());
-		assertTrue(own.find(), "the harness reports the Xvfb it started: " + run.output());
-		return own.group(1);
+		List<String> displays = OWN_DISPLAY.matcher(run.output()).results()
+			.map(started -> started.group(1)).toList();
+		assertFalse(displays.isEmpty(), "the harness reports the Xvfb it started: " + run.output());
+		return displays.getLast();
 	}
 
 	private static void assertEverythingItStartedIsGone(Run run) throws InterruptedException
