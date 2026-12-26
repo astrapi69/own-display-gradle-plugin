@@ -80,7 +80,7 @@ class HarnessDisplayTest
 
 	/** What the harness prints for each process it starts, so the test can check they are gone */
 	private static final Pattern STARTED = Pattern
-		.compile("started (Xvfb|fluxbox) \\(pid (\\d+)\\)");
+		.compile("started (Xvfb|fluxbox|the focus keeper) \\(pid (\\d+)\\)");
 
 	/** The display the harness reports for the Xvfb it started */
 	private static final Pattern OWN_DISPLAY = Pattern
@@ -166,6 +166,8 @@ class HarnessDisplayTest
 			assertEquals(display, run.displaySeen(), run.output());
 			assertFalse(run.output().contains("started Xvfb"),
 				"with the opt-in the harness starts no display of its own: " + run.output());
+			assertFalse(run.output().contains("the focus keeper"),
+				"on a display somebody has, the focus is theirs: " + run.output());
 			assertEverythingItStartedIsGone(run);
 		}
 		finally
@@ -239,6 +241,36 @@ class HarnessDisplayTest
 
 		assertEquals(0, run.exit(), run.output());
 		assertEverythingItStartedIsGone(run);
+	}
+
+	@Test
+	@DisplayName("every window that opens gets the focus, also when the window manager's own request came too late, and a minimised one stays minimised (mystic-crypt-ui#962)")
+	void everyWindowThatOpens_getsTheFocus(@TempDir File directory) throws Exception
+	{
+		File seen = new File(directory, "windows-seen");
+
+		Run run = runHarness(directory, Map.of("DISPLAY", ":0"), openWindows(directory, seen));
+
+		assertEquals(0, run.exit(), run.output());
+		assertEquals(List.of("active: 12 of 12", "came back: false"),
+			Files.readAllLines(seen.toPath()), run.output());
+		assertEverythingItStartedIsGone(run);
+	}
+
+	/** A command that runs {@link WindowsWithoutTheFocus} on the display the harness gives it */
+	private static File openWindows(File directory, File seen) throws IOException
+	{
+		File command = new File(directory, "open-windows.sh");
+		Files.writeString(command.toPath(),
+			"""
+				#!/usr/bin/env bash
+				exec '%s' --enable-native-access=ALL-UNNAMED -cp '%s' '%s' '%s'
+				""".formatted(new File(System.getProperty("java.home"), "bin/java"),
+				new File("build/classes/java/test").getAbsolutePath(),
+				WindowsWithoutTheFocus.class.getName(), seen.getAbsolutePath()),
+			StandardCharsets.UTF_8);
+		assertTrue(command.setExecutable(true));
+		return command;
 	}
 
 	@Test
