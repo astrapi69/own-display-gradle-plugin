@@ -152,10 +152,14 @@ free_display_number() {
 }
 
 # starts an Xvfb on the given number and returns once it is this harness's own server: the lock file
-# names its pid, the socket exists, and a client gets through. Fails with the reason otherwise
+# names its pid, the socket exists, and a client gets through. Fails with the reason otherwise.
+# -noreset: without it Xvfb starts over each time its last client leaves, and here every client leaves
+# before the window manager comes. Starting over, it runs xkbcomp again, and until that child has
+# started it holds the display's socket as well, so the kernel names two listeners; a client that comes
+# at that moment may be turned away (#30)
 start_xvfb() {
   local number="$1" waited=0
-  Xvfb ":$number" -nolisten tcp -screen 0 "$SCREEN" >"$XVFB_LOG" 2>&1 &
+  Xvfb ":$number" -noreset -nolisten tcp -screen 0 "$SCREEN" >"$XVFB_LOG" 2>&1 &
   xvfb_pid=$!
   display_number="$number"
   until [ "$(lock_pid "$number")" = "$xvfb_pid" ] && [ -S "/tmp/.X11-unix/X$number" ] \
