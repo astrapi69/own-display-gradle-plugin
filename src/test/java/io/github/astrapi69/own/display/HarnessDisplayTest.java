@@ -262,6 +262,21 @@ class HarnessDisplayTest
 	}
 
 	@Test
+	@DisplayName("the display stays as it is when its last client leaves: Xvfb does not start over, so nothing of it is gone when the window manager connects (#30)")
+	void theDisplay_staysAsItIs_whenItsLastClientLeaves(@TempDir File directory) throws Exception
+	{
+		File left = new File(directory, "property-left");
+
+		Run run = runHarness(directory, Map.of("DISPLAY", ":0", "PATH",
+			fluxboxAfterTheLastClientLeft(directory, left) + ":" + System.getenv("PATH")), 0);
+
+		assertEquals(0, run.exit(), run.output());
+		assertEquals("_LEFT_BEHIND(CARDINAL) = 1", Files.readString(left.toPath()).strip(),
+			"what a client wrote is still there after no client was connected: " + run.output());
+		assertEverythingItStartedIsGone(run);
+	}
+
+	@Test
 	@DisplayName("the harness's display number comes from 100 to 999, not the lowest free one another build has just given up (mystic-crypt-ui#528)")
 	void theDisplayNumber_isNotTheLowestFreeOne(@TempDir File directory) throws Exception
 	{
@@ -632,6 +647,29 @@ class HarnessDisplayTest
 				+ "'; echo \"Error: Couldn't connect to XServer$DISPLAY\" >&2; exit 1; fi\nexec '"
 				+ realFluxbox() + "' \"$@\"\n",
 			StandardCharsets.UTF_8);
+		assertTrue(stub.setExecutable(true));
+		return bin.getAbsolutePath();
+	}
+
+	/**
+	 * A directory to put first on the PATH, holding a fluxbox that writes a property to the
+	 * display's root window, leaves the display without a client for half a second, writes down
+	 * what is left of the property and is the real fluxbox from then on. The display has no other
+	 * client at that moment
+	 */
+	private static String fluxboxAfterTheLastClientLeft(File directory, File left)
+		throws IOException
+	{
+		File bin = new File(directory, "bin");
+		assertTrue(bin.mkdir());
+		File stub = new File(bin, "fluxbox");
+		Files.writeString(stub.toPath(), """
+			#!/usr/bin/env bash
+			xprop -root -format _LEFT_BEHIND 32c -set _LEFT_BEHIND 1
+			sleep 0.5
+			xprop -root _LEFT_BEHIND >'%s'
+			exec '%s' "$@"
+			""".formatted(left.getAbsolutePath(), realFluxbox()), StandardCharsets.UTF_8);
 		assertTrue(stub.setExecutable(true));
 		return bin.getAbsolutePath();
 	}
