@@ -249,7 +249,8 @@ class HarnessDisplayTest
 	{
 		File seen = new File(directory, "windows-seen");
 
-		Run run = runHarness(directory, Map.of("DISPLAY", ":0"), openWindows(directory, seen));
+		Run run = runHarness(directory, Map.of("DISPLAY", ":0"),
+			showWindows(directory, WindowsWithoutTheFocus.class, seen));
 
 		assertEquals(0, run.exit(), run.output());
 		assertEquals(List.of("active: 12 of 12", "came back: false"),
@@ -257,17 +258,31 @@ class HarnessDisplayTest
 		assertEverythingItStartedIsGone(run);
 	}
 
-	/** A command that runs {@link WindowsWithoutTheFocus} on the display the harness gives it */
-	private static File openWindows(File directory, File seen) throws IOException
+	@Test
+	@DisplayName("a dialog that opens over an active window gets the keyboard (mystic-crypt-ui#962)")
+	void aDialogOverAnActiveWindow_getsTheKeyboard(@TempDir File directory) throws Exception
 	{
-		File command = new File(directory, "open-windows.sh");
+		File seen = new File(directory, "dialogs-seen");
+
+		Run run = runHarness(directory, Map.of("DISPLAY", ":0"),
+			showWindows(directory, DialogsOverAnActiveWindow.class, seen));
+
+		assertEquals(0, run.exit(), run.output());
+		assertEquals(List.of("active: 12 of 12"), Files.readAllLines(seen.toPath()), run.output());
+		assertEverythingItStartedIsGone(run);
+	}
+
+	/** A command that runs a program with windows on the display the harness gives it */
+	private static File showWindows(File directory, Class<?> program, File seen) throws IOException
+	{
+		File command = new File(directory, "show-windows.sh");
 		Files.writeString(command.toPath(),
 			"""
 				#!/usr/bin/env bash
 				exec '%s' --enable-native-access=ALL-UNNAMED -cp '%s' '%s' '%s'
 				""".formatted(new File(System.getProperty("java.home"), "bin/java"),
-				new File("build/classes/java/test").getAbsolutePath(),
-				WindowsWithoutTheFocus.class.getName(), seen.getAbsolutePath()),
+				new File("build/classes/java/test").getAbsolutePath(), program.getName(),
+				seen.getAbsolutePath()),
 			StandardCharsets.UTF_8);
 		assertTrue(command.setExecutable(true));
 		return command;
