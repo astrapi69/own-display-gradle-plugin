@@ -52,6 +52,10 @@ files of Java 25 (`Unsupported class file major version 69`), so it cannot load 
   no window is active. On its own display the harness looks for that ten times a second and lets
   the window manager activate the topmost window. The log names each window it did that for
   (mystic-crypt-ui#962).
+- **A dialog gets the keyboard.** For the same reason a dialog could open over an active window
+  while the keyboard stayed with the window. So the harness changes a property of the root window
+  (`_OWN_DISPLAY_TIME`) at each of these looks, an event that carries the current time to fluxbox. A
+  dialog that opens within about a tenth of a second after the focus moved can still miss it.
 - **Measured, not assumed.** The display is used only when the kernel names that Xvfb as the
   listener on the display's socket (`ss -xlpn`). On a Wayland desktop Xwayland serves `:1` as well
   as `:0`, so refusing `:0` alone is not enough (mystic-crypt-ui#597).

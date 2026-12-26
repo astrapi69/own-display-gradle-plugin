@@ -24,21 +24,10 @@
  */
 package io.github.astrapi69.own.display;
 
-import static java.lang.foreign.ValueLayout.ADDRESS;
-import static java.lang.foreign.ValueLayout.JAVA_INT;
-import static java.lang.foreign.ValueLayout.JAVA_LONG;
-
 import java.awt.Frame;
-import java.lang.foreign.Arena;
-import java.lang.foreign.FunctionDescriptor;
-import java.lang.foreign.Linker;
-import java.lang.foreign.MemorySegment;
-import java.lang.foreign.SymbolLookup;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.concurrent.TimeUnit;
-import java.util.function.BooleanSupplier;
 
 import javax.swing.JFrame;
 import javax.swing.JTextField;
@@ -85,14 +74,15 @@ final class WindowsWithoutTheFocus
 				SwingUtilities.invokeAndWait(window::dispose);
 			}
 			window = new JFrame("window " + i);
-			moveTheFocusToTheDesktop();
+			InputFocus.moveToTheDesktop();
 			show(window);
-			active += within(WATCH_SECONDS, window::isActive) ? 1 : 0;
+			active += InputFocus.within(WATCH_SECONDS, window::isActive) ? 1 : 0;
 		}
 
 		JFrame last = window;
 		SwingUtilities.invokeAndWait(() -> last.setExtendedState(Frame.ICONIFIED));
-		boolean cameBack = within(WATCH_SECONDS, () -> last.getExtendedState() != Frame.ICONIFIED);
+		boolean cameBack = InputFocus.within(WATCH_SECONDS,
+			() -> last.getExtendedState() != Frame.ICONIFIED);
 
 		Files.write(Path.of(arguments[0]),
 			List.of("active: " + active + " of " + WINDOWS, "came back: " + cameBack));
@@ -106,48 +96,5 @@ final class WindowsWithoutTheFocus
 			frame.pack();
 			frame.setVisible(true);
 		});
-	}
-
-	/** Whether the state comes about within the given time */
-	private static boolean within(long seconds, BooleanSupplier state) throws InterruptedException
-	{
-		long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(seconds);
-		while (System.nanoTime() < end)
-		{
-			if (state.getAsBoolean())
-			{
-				return true;
-			}
-			Thread.sleep(20);
-		}
-		return state.getAsBoolean();
-	}
-
-	private static void moveTheFocusToTheDesktop() throws Throwable
-	{
-		int revertToPointerRoot = 1;
-		long currentTime = 0;
-		try (Arena arena = Arena.ofConfined())
-		{
-			Linker linker = Linker.nativeLinker();
-			SymbolLookup x11 = SymbolLookup.libraryLookup("libX11.so.6", arena);
-			MemorySegment display = (MemorySegment)linker
-				.downcallHandle(x11.findOrThrow("XOpenDisplay"),
-					FunctionDescriptor.of(ADDRESS, ADDRESS))
-				.invokeExact(MemorySegment.NULL);
-			long desktop = (long)linker.downcallHandle(x11.findOrThrow("XDefaultRootWindow"),
-				FunctionDescriptor.of(JAVA_LONG, ADDRESS)).invokeExact(display);
-			int asked = (int)linker
-				.downcallHandle(x11.findOrThrow("XSetInputFocus"),
-					FunctionDescriptor.of(JAVA_INT, ADDRESS, JAVA_LONG, JAVA_INT, JAVA_LONG))
-				.invokeExact(display, desktop, revertToPointerRoot, currentTime);
-			int closed = (int)linker.downcallHandle(x11.findOrThrow("XCloseDisplay"),
-				FunctionDescriptor.of(JAVA_INT, ADDRESS)).invokeExact(display);
-			if (asked != 1 || closed != 0)
-			{
-				throw new IllegalStateException(
-					"the X library refused: XSetInputFocus " + asked + ", XCloseDisplay " + closed);
-			}
-		}
 	}
 }
