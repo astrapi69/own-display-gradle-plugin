@@ -35,7 +35,7 @@ jobs:
         # download-and-submit setup; this workflow submits no dependency graph. Do not switch to download-and-submit.
         uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
       - name: Install what the harness needs
-        # Xvfb and fluxbox are what it starts; wmctrl, x11-utils (xdpyinfo) and iproute2 (ss) are what
+        # Xvfb and fluxbox are what it starts; wmctrl, x11-utils (xdpyinfo, xprop) and iproute2 (ss) are what
         # it measures them with (astrapi69/mystic-crypt-ui#322, #597)
         run: |
           sudo apt-get update || echo "apt-get update reported errors; continuing to the install"

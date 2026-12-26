@@ -28,6 +28,13 @@
 # evidence: it asks the display for a window manager and fails when none owns the selection, which
 # 'pgrep fluxbox' cannot tell apart from a process that started and died.
 #
+# A window that is left without the focus gets it (mystic-crypt-ui#962). When the last window closes,
+# fluxbox moves the focus to the desktop with the server's own time. It asks the next Java window to
+# take the focus with the time of the last event that carried one, and when that is the older of the
+# two, the X server ignores the request: the window is there and no window is active, until something
+# else happens. So on a display of its own the harness looks after it, and lets the window manager
+# activate the topmost window when none has been active for three looks in a row.
+#
 # The command runs as a child, not through exec, so that the trap below stops what this script
 # started even when the command fails; its exit code is passed through unchanged.
 #
@@ -66,10 +73,13 @@ WORK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/own-display.XXXXXX")"
 WM_LOG="$WORK_DIR/fluxbox.log"
 XVFB_LOG="$WORK_DIR/xvfb.log"
 STOPPED_FILE="$WORK_DIR/stopped"
+FOCUS_LOOK_SECONDS="0.1"
+FOCUS_LOOKS=3
 HARNESS_PARENT="$PPID"
 
 xvfb_pid=""
 fluxbox_pid=""
+focus_keeper_pid=""
 display_number=""
 reason=""
 command_pid=""
@@ -84,7 +94,7 @@ lock_pid() { tr -d ' \n' 2>/dev/null <"/tmp/.X$1-lock" || true; }
 # are gone, so that the number is free again when this returns (mystic-crypt-ui#528)
 stop_display() {
   local pid waited=0
-  for pid in "$fluxbox_pid" "$xvfb_pid"; do
+  for pid in "$focus_keeper_pid" "$fluxbox_pid" "$xvfb_pid"; do
     [ -n "$pid" ] || continue
     kill "$pid" 2>/dev/null || true
     wait "$pid" 2>/dev/null || true
@@ -96,6 +106,7 @@ stop_display() {
       waited=$((waited + 1))
     done
   fi
+  focus_keeper_pid=""
   fluxbox_pid=""
   xvfb_pid=""
   display_number=""
@@ -332,6 +343,48 @@ start_window_manager() {
   say "window manager answering after ${waited}s: $wm"
 }
 
+# the topmost window the window manager manages that is not minimised; fails when there is none
+topmost_window() {
+  local windows index
+  read -ra windows <<<"$(xprop -root _NET_CLIENT_LIST_STACKING 2>/dev/null | sed -n 's/^.*window id # //p' | tr -d ',')"
+  for ((index = ${#windows[@]} - 1; index >= 0; index--)); do
+    if [[ "$(xprop -id "${windows[index]}" WM_STATE 2>/dev/null)" == *"window state: Normal"* ]]; then
+      printf '%s' "${windows[index]}"
+      return 0
+    fi
+  done
+  return 1
+}
+
+# gives the topmost window the focus whenever no window has been active for some looks in a row, until
+# it is stopped (mystic-crypt-ui#962). It says so once per window, so that the log tells how often
+keep_the_focus() {
+  local looks=0 window given=" "
+  set +e
+  while kill -0 "$xvfb_pid" 2>/dev/null; do
+    sleep "$FOCUS_LOOK_SECONDS"
+    # 0x0 is no window, and until the first window was active there is no such property at all
+    if [[ "$(xprop -root _NET_ACTIVE_WINDOW 2>/dev/null)" == *"window id # 0x"[1-9a-f]* ]]; then
+      looks=0
+      continue
+    fi
+    looks=$((looks + 1))
+    [ "$((looks % FOCUS_LOOKS))" -eq 0 ] || continue
+    window="$(topmost_window)" || continue
+    wmctrl -i -a "$window" 2>/dev/null
+    case "$given" in *" $window "*) continue ;; esac
+    given="$given$window "
+    say "no window was active, so window $window was given the focus (mystic-crypt-ui#962)"
+  done
+}
+
+# only on a display this harness started: on a person's display the focus is the person's
+start_focus_keeper() {
+  keep_the_focus &
+  focus_keeper_pid=$!
+  say "started the focus keeper (pid $focus_keeper_pid) on $DISPLAY"
+}
+
 start_own_display() {
   require Xvfb "Install it (sudo apt-get install -y xvfb), or run on a display you already have
   with E2E_USE_CURRENT_DISPLAY=1."
@@ -344,6 +397,7 @@ start_own_display() {
       [ "$DISPLAY" = ":$number" ] \
         || die "DISPLAY is '$DISPLAY' after starting Xvfb on :$number - not running on a display that is not this harness's own"
       if socket_belongs_to "$number" "$xvfb_pid" && start_window_manager; then
+        start_focus_keeper
         return 0
       fi
     fi
@@ -359,6 +413,7 @@ start_own_display() {
 require wmctrl "Whether a window manager is running cannot be measured without it, and this script
   will not fall back to sleeping and hoping (mystic-crypt-ui#322). Install it: sudo apt-get install -y wmctrl"
 require xdpyinfo "Install it: sudo apt-get install -y x11-utils"
+require xprop "Install it: sudo apt-get install -y x11-utils"
 require ss "Who listens on a display's socket cannot be measured without it, and a lock file in /tmp
   is no evidence (mystic-crypt-ui#597). Install it: sudo apt-get install -y iproute2"
 
