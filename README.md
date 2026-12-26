@@ -47,6 +47,11 @@ files of Java 25 (`Unsupported class file major version 69`), so it cannot load 
   (mystic-crypt-ui#322). Every test task of the build gets that display as `DISPLAY`, and as
   `E2E_HARNESS_DISPLAY` so that a test can tell the two apart. When the build ends, both are
   stopped.
+- **A window gets the focus.** fluxbox can ask a window that just opened to take the focus with a
+  time that is already too old, and the X server then ignores the request: the window is there and
+  no window is active. On its own display the harness looks for that ten times a second and lets
+  the window manager activate the topmost window. The log names each window it did that for
+  (mystic-crypt-ui#962).
 - **Measured, not assumed.** The display is used only when the kernel names that Xvfb as the
   listener on the display's socket (`ss -xlpn`). On a Wayland desktop Xwayland serves `:1` as well
   as `:0`, so refusing `:0` alone is not enough (mystic-crypt-ui#597).
@@ -69,7 +74,7 @@ socket, and each test JVM with the display it ran on.
 
 ## What the machine needs
 
-Linux with `Xvfb`, `fluxbox`, `wmctrl`, `xdpyinfo` and `ss`:
+Linux with `Xvfb`, `fluxbox`, `wmctrl`, `xdpyinfo`, `xprop` and `ss`:
 
 ```
 sudo apt-get install -y xvfb fluxbox wmctrl x11-utils iproute2
