@@ -35,6 +35,12 @@
 # else happens. So on a display of its own the harness looks after it, and lets the window manager
 # activate the topmost window when none has been active for three looks in a row.
 #
+# A dialog that opens over an active window can lose the keyboard the same way, and then a window is
+# active all the time: the dialog stands there and what is typed goes to the window behind it. So the
+# harness also changes a property of the root window at each look. fluxbox reads the time of that
+# event, and its next request is not older than the last change of the focus. A dialog that opens
+# within one look, about a tenth of a second, after such a change can still be too early.
+#
 # The command runs as a child, not through exec, so that the trap below stops what this script
 # started even when the command fails; its exit code is passed through unchanged.
 #
@@ -75,6 +81,7 @@ XVFB_LOG="$WORK_DIR/xvfb.log"
 STOPPED_FILE="$WORK_DIR/stopped"
 FOCUS_LOOK_SECONDS="0.1"
 FOCUS_LOOKS=3
+TIME_PROPERTY="_OWN_DISPLAY_TIME"
 HARNESS_PARENT="$PPID"
 
 xvfb_pid=""
@@ -356,13 +363,21 @@ topmost_window() {
   return 1
 }
 
-# gives the topmost window the focus whenever no window has been active for some looks in a row, until
+# the change of a property of the root window is an event with the server's time in it, and the window
+# manager reads it
+pass_the_time() {
+  xprop -root -format "$TIME_PROPERTY" 32c -set "$TIME_PROPERTY" 1 2>/dev/null
+}
+
+# keeps the time the window manager knows current, so that a dialog over an active window gets the
+# keyboard, and gives the topmost window the focus whenever no window has been active for some looks in a row, until
 # it is stopped (mystic-crypt-ui#962). It says so once per window, so that the log tells how often
 keep_the_focus() {
   local looks=0 window given=" "
   set +e
   while kill -0 "$xvfb_pid" 2>/dev/null; do
     sleep "$FOCUS_LOOK_SECONDS"
+    pass_the_time
     # 0x0 is no window, and until the first window was active there is no such property at all
     if [[ "$(xprop -root _NET_ACTIVE_WINDOW 2>/dev/null)" == *"window id # 0x"[1-9a-f]* ]]; then
       looks=0
