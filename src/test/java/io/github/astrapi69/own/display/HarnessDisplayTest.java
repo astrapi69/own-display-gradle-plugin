@@ -779,7 +779,7 @@ class HarnessDisplayTest
 	{
 		File numberFile = new File(directory, "test-display-number");
 		return new ProcessBuilder("bash", "-c",
-			"exec Xvfb -displayfd 3 -nolisten tcp -screen 0 1280x1024x24 3>\"$0\"",
+			"exec Xvfb -displayfd 3 -noreset -nolisten tcp -screen 0 1280x1024x24 3>\"$0\"",
 			numberFile.getAbsolutePath()).redirectErrorStream(true)
 				.redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
 	}
