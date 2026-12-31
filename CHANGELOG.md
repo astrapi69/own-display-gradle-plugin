@@ -1,6 +1,29 @@
 ## Change log
 ----------------------
 
+Version 1.2
+-------------
+
+FIXED:
+- a window that is left without the focus gets it: when the last window of a display had closed, fluxbox could ask the
+  next Java window to take the focus with a time the X server refuses, so no window was active and a test that types or
+  clicks waited for a focus that did not come. When no window has been active for three looks in a row, a tenth of a
+  second apart, the harness now has the window manager activate the topmost window that is not minimised, and its log
+  names each window it did that for. A display that is not the build's own is left alone (#31)
+- a dialog that opens over an active window gets the keyboard: the time fluxbox names is kept current, so the X server
+  no longer refuses the request for that reason. One that opens within about a tenth of a second after the focus moved
+  can still miss it (#32)
+- the display is not reset when its last client leaves: Xvfb started over each time, lost what clients had written to
+  its root window, and for a moment a second process listened on the display's socket, which the harness refuses. Three
+  refusals in a row left the build without a display (#30)
+- a test JVM gets the environment of the build that runs it: with the configuration cache on, it got the environment of
+  the build that had stored the cache entry, so a variable set, changed or removed since did not reach the tests (#34)
+
+CHANGED:
+- the harness needs `xprop` for the first point. It comes with the package that brings `xdpyinfo`, which the harness
+  needed before, `x11-utils` on Debian and Ubuntu (#31)
+- the javadoc jar carries no web fonts; a browser shows the pages in its own (#33)
+
 Version 1.1
 -------------
 
