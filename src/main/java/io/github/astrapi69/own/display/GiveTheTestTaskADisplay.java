@@ -55,6 +55,7 @@ final class GiveTheTestTaskADisplay implements Action<Task>
 	public void execute(Task task)
 	{
 		Test test = (Test)task;
+		keepAwayFromTheAccessibilityBus(test);
 		if (runsHeadless(test))
 		{
 			withoutDisplay(test);
@@ -70,6 +71,23 @@ final class GiveTheTestTaskADisplay implements Action<Task>
 			case REFUSED -> throw new GradleException(
 				DisplaySource.refusal(test.getName(), osName));
 			case OWN_XVFB -> onTheOwnDisplay(test);
+		}
+	}
+
+	/**
+	 * A desktop session sets {@code GTK_MODULES=gail:atk-bridge}, so every test JVM that loads GTK
+	 * connects to the accessibility bus and, where that bus is not there, prints an AT-SPI
+	 * dbind-WARNING on its native stderr, past the test results. The tests drive the UI through the
+	 * AWT robot, not through that bus (#9, astrapi69/mystic-crypt-ui#695).
+	 * <p>
+	 * Set here and not while the build is configured: a variable set there makes the task take the
+	 * whole environment of that moment, and the configuration cache hands it to every later build
+	 */
+	private static void keepAwayFromTheAccessibilityBus(Test test)
+	{
+		if (!test.getEnvironment().containsKey("NO_AT_BRIDGE"))
+		{
+			test.environment("NO_AT_BRIDGE", "1");
 		}
 	}
 

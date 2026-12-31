@@ -95,6 +95,7 @@ class OwnDisplayPluginFunctionalTest
 		        seen.setProperty("DISPLAY", System.getenv().getOrDefault("DISPLAY", ""));
 		        seen.setProperty("E2E_HARNESS_DISPLAY", System.getenv().getOrDefault("E2E_HARNESS_DISPLAY", ""));
 		        seen.setProperty("NO_AT_BRIDGE", System.getenv().getOrDefault("NO_AT_BRIDGE", ""));
+		        seen.setProperty("OF_THIS_BUILD", System.getenv().getOrDefault("OF_THIS_BUILD", ""));
 		        try (Writer writer = new FileWriter(System.getProperty("seen"))) {
 		            seen.store(writer, null);
 		        }
@@ -223,6 +224,38 @@ class OwnDisplayPluginFunctionalTest
 		assertEquals(display, seen(project, "test").getProperty("E2E_HARNESS_DISPLAY"));
 	}
 
+	@ParameterizedTest(name = "Gradle {0}, {1}")
+	@MethodSource("gradleVersionsWithAndWithoutADisplay")
+	@DisplayName("with the configuration cache, a reused configuration passes on the environment of the build that runs, not of the one that filled the cache")
+	void withTheConfigurationCache_aTestJvmGetsTheEnvironmentOfItsBuild(String gradleVersion,
+		String kind, @TempDir File project) throws IOException
+	{
+		consumer(project,
+			kind.equals("headless") ? "test { systemProperty 'java.awt.headless', 'true' }" : "");
+		String[] arguments = { "test", "--configuration-cache", "--rerun-tasks" };
+
+		runner(project, gradleVersion, Map.of("OF_THIS_BUILD", "first"), arguments).build();
+		assertEquals("first", seen(project, "test").getProperty("OF_THIS_BUILD"));
+		BuildResult reused = runner(project, gradleVersion, Map.of("OF_THIS_BUILD", "second"),
+			arguments).build();
+
+		assertTrue(reused.getOutput().contains("Reusing configuration cache"), reused.getOutput());
+		assertEquals("second", seen(project, "test").getProperty("OF_THIS_BUILD"));
+		assertEquals("1", seen(project, "test").getProperty("NO_AT_BRIDGE"));
+	}
+
+	@ParameterizedTest(name = "Gradle {0}")
+	@MethodSource("gradleVersions")
+	@DisplayName("a build script that sets NO_AT_BRIDGE itself keeps its own value")
+	void aBuildScriptsOwnValue_stays(String gradleVersion, @TempDir File project) throws IOException
+	{
+		consumer(project, "test { environment 'NO_AT_BRIDGE', '0' }");
+
+		BuildResult result = runner(project, gradleVersion, "test").build();
+
+		assertEquals("0", seen(project, "test").getProperty("NO_AT_BRIDGE"), result.getOutput());
+	}
+
 	/** A consuming project with the plugin applied and one test that records its environment */
 	private static void consumer(File project, String addition) throws IOException
 	{
@@ -238,6 +271,13 @@ class OwnDisplayPluginFunctionalTest
 	 */
 	private static GradleRunner runner(File project, String gradleVersion, String... arguments)
 	{
+		return runner(project, gradleVersion, Map.of(), arguments);
+	}
+
+	/** The same runner with variables of its own */
+	private static GradleRunner runner(File project, String gradleVersion,
+		Map<String, String> ofThisBuild, String... arguments)
+	{
 		Map<String, String> environment = new HashMap<>(System.getenv());
 		environment.remove("E2E_USE_CURRENT_DISPLAY");
 		environment.remove("E2E_HARNESS_XVFB_PID");
@@ -246,6 +286,7 @@ class OwnDisplayPluginFunctionalTest
 		// (#9)
 		environment.put("GTK_MODULES", "gail:atk-bridge");
 		environment.remove("NO_AT_BRIDGE");
+		environment.putAll(ofThisBuild);
 		return GradleRunner.create().withProjectDir(project).withGradleVersion(gradleVersion)
 			.withPluginClasspath().withEnvironment(environment).withArguments(arguments)
 			.forwardOutput();
