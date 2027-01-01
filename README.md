@@ -15,7 +15,7 @@ alone, or next to `own-display` (see [Every test class leaves a result](#every-t
 
 ```groovy
 plugins {
-    id 'io.github.astrapi69.own-display' version '1.0'
+    id 'io.github.astrapi69.own-display' version '1.2'
 }
 ```
 
@@ -97,7 +97,7 @@ and macOS never start; there see `OWN_DISPLAY_USE_THE_RUNNERS_DISPLAY` above.
 
 ```groovy
 plugins {
-    id 'io.github.astrapi69.test-results-complete' version '1.0'
+    id 'io.github.astrapi69.test-results-complete' version '1.2'
 }
 ```
 
@@ -158,7 +158,8 @@ for real:
 ```
 
 The functional tests run a consumer build on every Gradle version in
-`functionalTestGradleVersions` (`gradle.properties`). No test opens a window.
+`functionalTestGradleVersions` (`gradle.properties`). The tests that open windows do so on a display
+of their own, never on the desktop's.
 
 `git config core.hooksPath .githooks` once per clone: the hook refuses a commit Spotless would
 format.

@@ -61,8 +61,8 @@ gradlePlugin {
 
 tasks.withType(Test).configureEach {
     useJUnitPlatform()
-    // The tests of this plugin open no window. They decide the DISPLAY of every process they start,
-    // and none of them inherits the one this build was started with, which on a desktop is the
+    // The tests of this plugin open windows only on the harness's own display. They decide the DISPLAY of every
+    // process they start, and none of them inherits the one this build was started with, which on a desktop is the
     // person's real screen (astrapi69/mystic-crypt-ui#504)
     environment.remove('DISPLAY')
     systemProperty 'functionalTestGradleVersions', functionalTestGradleVersions

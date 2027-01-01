@@ -1,6 +1,31 @@
 ## Change log
 ----------------------
 
+Version 1.2
+-------------
+
+FIXED:
+- a window that is left without the focus gets it: when the last window of a display had closed, fluxbox could ask the
+  next Java window to take the focus with a time the X server refuses, so no window was active and a test that types or
+  clicks waited for a focus that did not come. When no window has been active for three looks in a row, a tenth of a
+  second apart, the harness now has the window manager activate the topmost window that is not minimised, and its log
+  names each window it did that for. A display that is not the build's own is left alone (#31)
+- a dialog that opens over an active window gets the keyboard: for the same reason it could stay with the window behind
+  the dialog, and what a test typed went there. The harness now keeps the time fluxbox names current. A dialog that
+  opens within about a tenth of a second after the focus moved can still miss it (#32)
+- the display is not reset when its last client leaves: until the window manager was up, Xvfb started over each time,
+  lost what clients had written to its root window, and for a moment a second process could be listening on the
+  display's socket, which the harness refuses. Three refusals in a row left the build without a display (#30)
+- a test JVM gets the environment of the build that runs it: with the configuration cache on, it got the environment of
+  the build that had stored the cache entry, so setting, changing or removing a variable afterwards had no effect on
+  the tests. `NO_AT_BRIDGE` set in the environment of the build is now kept (#34)
+
+CHANGED:
+- the harness needs `xprop` as well and refuses to start without it. On Debian and Ubuntu it is in `x11-utils`, the
+  package that also brings `xdpyinfo`, which the harness needed before; other distributions may package it separately.
+  A headless test task needs none of the tools (#31, #32)
+- the javadoc jar carries no web fonts; a browser shows the pages in its own (#33)
+
 Version 1.1
 -------------
 
